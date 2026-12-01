@@ -11,9 +11,12 @@ input,button{box-sizing:border-box;width:100%;font-size:20px;padding:12px;margin
 button{background:#f60;border:0;color:#000;font-weight:bold;margin-top:20px}
 #msg,#estado{white-space:pre-line;margin-top:12px}
 </style></head><body>
-<h2>Destino</h2>
-<input id="lat2" placeholder="Latitud, ej: -34.603722">
-<input id="lon2" placeholder="Longitud, ej: -58.381592">
+<h2>Destino (Argentina: Sur y Oeste)</h2>
+<input id="lat2" inputmode="decimal" placeholder="Latitud, ej: 34.603722">
+<input id="lon2" inputmode="decimal" placeholder="Longitud, ej: 58.381592">
+<h2>Nombre del archivo</h2>
+<input id="nombre" placeholder="destino" maxlength="40">
+<button id="gps" type="button">Usar mi ubicación como destino</button>
 <button id="crear">Crear GPX</button>
 <button id="enviar" hidden>Compartir (elegir Zepp)</button>
 <div id="msg"></div>
@@ -25,18 +28,13 @@ function num(id,max){
   const t=$(id).value.trim().replace(',','.').replace('−','-');
   const n=Number(t);
   if(!/^-?\d+(\.\d+)?$/.test(t)||Math.abs(n)>max) throw new Error('Dato inválido: '+(id.startsWith('lat')?'latitud':'longitud'));
-  return n;
+  return -Math.abs(n); // Argentina: siempre Sur y Oeste
 }
-function gpx(lat,lon){
-  // tramo de ~10 m que termina en el destino: una ruta necesita al menos 2 puntos
-  const ini=lat>-89.999?lat-0.00009:lat+0.00009;
-  const p=(t,a)=>`<${t} lat="${a.toFixed(6)}" lon="${lon.toFixed(6)}">`;
+function gpx(lat,lon,nombre){
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="IrAXY" xmlns="http://www.topografix.com/GPX/1/1">
-${p('wpt',lat)}<name>Destino</name></wpt>
-<trk><name>Destino</name><trkseg>
-${p('trkpt',ini)}</trkpt>
-${p('trkpt',lat)}</trkpt>
+<trk><name>${nombre}</name><trkseg>
+<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"></trkpt>
 </trkseg></trk>
 </gpx>
 `;
@@ -46,10 +44,30 @@ ids.forEach(id=>{
   try{$(id).value=localStorage.getItem(id)||''}catch(e){}
   $(id).oninput=()=>{archivo=null;$('enviar').hidden=true;$('msg').textContent='';try{localStorage.setItem(id,$(id).value)}catch(e){}};
 });
+$('gps').onclick=()=>{
+  if(!navigator.geolocation){$('msg').textContent='Este navegador no permite usar el GPS';return}
+  const limpiar=t=>{archivo=null;$('enviar').hidden=true;$('msg').textContent=t};
+  limpiar('Buscando GPS… (sin internet puede tardar)');
+  $('gps').disabled=$('crear').disabled=true;
+  navigator.geolocation.getCurrentPosition(p=>{
+    $('gps').disabled=$('crear').disabled=false;
+    const {latitude:la,longitude:lo,accuracy}=p.coords;
+    // la app es solo para Argentina: Sur y Oeste
+    if(la>=0||lo>=0){limpiar('La ubicación está fuera de Argentina');return}
+    ids.forEach((id,i)=>{$(id).value=[la,lo][i].toFixed(6);$(id).oninput()});
+    limpiar('Ubicación cargada. Margen de error: ±'+Math.round(accuracy)+' m. Tocá Crear GPX.');
+  },e=>{
+    $('gps').disabled=$('crear').disabled=false;
+    limpiar(e.code===1?'Permiso de ubicación denegado. Revisalo en Ajustes.':'No se pudo obtener la ubicación. Probá a cielo abierto y reintentá.');
+  },{enableHighAccuracy:true,timeout:120000,maximumAge:0});
+};
+const limpioNombre=()=>$('nombre').value.replace(/\.gpx\s*$/i,'').replace(/[^\p{L}\p{M}\p{N} _-]/gu,'').trim()||'destino';
+$('nombre').oninput=()=>{archivo=null;$('enviar').hidden=true;$('msg').textContent=''};
 $('crear').onclick=()=>{
   try{
-    archivo=new File([gpx(num('lat2',90),num('lon2',180))],'destino.gpx',{type:'application/gpx+xml'});
-    $('msg').textContent='GPX listo.';
+    const nombre=limpioNombre();
+    archivo=new File([gpx(num('lat2',90),num('lon2',180),nombre)],nombre+'.gpx',{type:'application/gpx+xml'});
+    $('msg').textContent='GPX listo: '+nombre+'.gpx';
     $('enviar').hidden=false;
   }catch(e){$('enviar').hidden=true;$('msg').textContent=e.message}
 };
@@ -57,7 +75,7 @@ $('enviar').onclick=async()=>{
   if(navigator.canShare&&navigator.canShare({files:[archivo]})){
     try{await navigator.share({files:[archivo]});return}catch(e){if(e.name==='AbortError')return}
   }
-  const a=document.createElement('a');a.href=URL.createObjectURL(archivo);a.download='destino.gpx';a.click();
+  const a=document.createElement('a');a.href=URL.createObjectURL(archivo);a.download=archivo.name;a.click();
   $('msg').textContent='Descargado. Abrilo desde Archivos y compartilo con Zepp.';
 };
 if('serviceWorker' in navigator){
