@@ -11,41 +11,33 @@ input,button{box-sizing:border-box;width:100%;font-size:20px;padding:12px;margin
 button{background:#f60;border:0;color:#000;font-weight:bold;margin-top:20px}
 #msg,#estado{white-space:pre-line;margin-top:12px}
 </style></head><body>
-<h2>Posición actual (reloj)</h2>
-<input id="lat1" placeholder="Latitud, ej: -34.603722">
-<input id="lon1" placeholder="Longitud, ej: -58.381592">
 <h2>Destino</h2>
-<input id="lat2" placeholder="Latitud">
-<input id="lon2" placeholder="Longitud">
+<input id="lat2" placeholder="Latitud, ej: -34.603722">
+<input id="lon2" placeholder="Longitud, ej: -58.381592">
 <button id="crear">Crear GPX</button>
 <button id="enviar" hidden>Compartir (elegir Zepp)</button>
 <div id="msg"></div>
 <div id="estado">Preparando modo sin conexión…</div>
 <script>
-const $=id=>document.getElementById(id), ids=['lat1','lon1','lat2','lon2'];
+const $=id=>document.getElementById(id), ids=['lat2','lon2'];
 let archivo;
 function num(id,max){
   const t=$(id).value.trim().replace(',','.').replace('−','-');
   const n=Number(t);
-  if(!/^-?\d+(\.\d+)?$/.test(t)||Math.abs(n)>max) throw new Error('Dato inválido: '+(id.startsWith('lat')?'latitud ':'longitud ')+(id.endsWith('1')?'actual':'destino'));
+  if(!/^-?\d+(\.\d+)?$/.test(t)||Math.abs(n)>max) throw new Error('Dato inválido: '+(id.startsWith('lat')?'latitud':'longitud'));
   return n;
 }
-function dist(a,b,c,d){
-  const r=Math.PI/180, h=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;
-  return 12742000*Math.asin(Math.sqrt(h));
-}
-function gpx(a,b,c,d){
-  const n=Math.min(1000,Math.max(1,Math.ceil(dist(a,b,c,d)/50)));
-  let dl=d-b; if(dl>180)dl-=360; if(dl<-180)dl+=360;
-  let p='';
-  for(let i=0;i<=n;i++){
-    let lon=b+dl*i/n; if(lon>180)lon-=360; if(lon<-180)lon+=360;
-    p+=`<trkpt lat="${(a+(c-a)*i/n).toFixed(6)}" lon="${lon.toFixed(6)}"></trkpt>\n`;
-  }
+function gpx(lat,lon){
+  // tramo de ~10 m que termina en el destino: una ruta necesita al menos 2 puntos
+  const ini=lat>-89.999?lat-0.00009:lat+0.00009;
+  const p=(t,a)=>`<${t} lat="${a.toFixed(6)}" lon="${lon.toFixed(6)}">`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="IrAXY" xmlns="http://www.topografix.com/GPX/1/1">
+${p('wpt',lat)}<name>Destino</name></wpt>
 <trk><name>Destino</name><trkseg>
-${p}</trkseg></trk>
+${p('trkpt',ini)}</trkpt>
+${p('trkpt',lat)}</trkpt>
+</trkseg></trk>
 </gpx>
 `;
 }
@@ -56,11 +48,8 @@ ids.forEach(id=>{
 });
 $('crear').onclick=()=>{
   try{
-    const v=[num('lat1',90),num('lon1',180),num('lat2',90),num('lon2',180)];
-    const m=dist(...v);
-    if(m<1) throw new Error('Origen y destino son iguales');
-    archivo=new File([gpx(...v)],'destino.gpx',{type:'application/gpx+xml'});
-    $('msg').textContent='GPX listo. Distancia en línea recta: '+(m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km');
+    archivo=new File([gpx(num('lat2',90),num('lon2',180))],'destino.gpx',{type:'application/gpx+xml'});
+    $('msg').textContent='GPX listo.';
     $('enviar').hidden=false;
   }catch(e){$('enviar').hidden=true;$('msg').textContent=e.message}
 };
