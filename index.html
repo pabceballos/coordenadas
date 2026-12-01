@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="UTF-8"><title>Ir a XY</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<style>
+body{font-family:-apple-system,sans-serif;background:#111;color:#fff;max-width:480px;margin:auto;padding:16px}
+h2{font-size:18px;margin:20px 0 4px}
+input,button{box-sizing:border-box;width:100%;font-size:20px;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #555;background:#222;color:#fff}
+button{background:#f60;border:0;color:#000;font-weight:bold;margin-top:20px}
+#msg,#estado{white-space:pre-line;margin-top:12px}
+</style></head><body>
+<h2>Posición actual (reloj)</h2>
+<input id="lat1" placeholder="Latitud, ej: -34.603722">
+<input id="lon1" placeholder="Longitud, ej: -58.381592">
+<h2>Destino</h2>
+<input id="lat2" placeholder="Latitud">
+<input id="lon2" placeholder="Longitud">
+<button id="crear">Crear GPX</button>
+<button id="enviar" hidden>Compartir (elegir Zepp)</button>
+<div id="msg"></div>
+<div id="estado">Preparando modo sin conexión…</div>
+<script>
+const $=id=>document.getElementById(id), ids=['lat1','lon1','lat2','lon2'];
+let archivo;
+function num(id,max){
+  const t=$(id).value.trim().replace(',','.').replace('−','-');
+  const n=Number(t);
+  if(!/^-?\d+(\.\d+)?$/.test(t)||Math.abs(n)>max) throw new Error('Dato inválido: '+(id.startsWith('lat')?'latitud ':'longitud ')+(id.endsWith('1')?'actual':'destino'));
+  return n;
+}
+function dist(a,b,c,d){
+  const r=Math.PI/180, h=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;
+  return 12742000*Math.asin(Math.sqrt(h));
+}
+function gpx(a,b,c,d){
+  const n=Math.min(1000,Math.max(1,Math.ceil(dist(a,b,c,d)/50)));
+  let dl=d-b; if(dl>180)dl-=360; if(dl<-180)dl+=360;
+  let p='';
+  for(let i=0;i<=n;i++){
+    let lon=b+dl*i/n; if(lon>180)lon-=360; if(lon<-180)lon+=360;
+    p+=`<trkpt lat="${(a+(c-a)*i/n).toFixed(6)}" lon="${lon.toFixed(6)}"></trkpt>\n`;
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="IrAXY" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>Destino</name><trkseg>
+${p}</trkseg></trk>
+</gpx>
+`;
+}
+// el teclado y los datos se recuerdan entre usos
+ids.forEach(id=>{
+  try{$(id).value=localStorage.getItem(id)||''}catch(e){}
+  $(id).oninput=()=>{archivo=null;$('enviar').hidden=true;$('msg').textContent='';try{localStorage.setItem(id,$(id).value)}catch(e){}};
+});
+$('crear').onclick=()=>{
+  try{
+    const v=[num('lat1',90),num('lon1',180),num('lat2',90),num('lon2',180)];
+    const m=dist(...v);
+    if(m<1) throw new Error('Origen y destino son iguales');
+    archivo=new File([gpx(...v)],'destino.gpx',{type:'application/gpx+xml'});
+    $('msg').textContent='GPX listo. Distancia en línea recta: '+(m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km');
+    $('enviar').hidden=false;
+  }catch(e){$('enviar').hidden=true;$('msg').textContent=e.message}
+};
+$('enviar').onclick=async()=>{
+  if(navigator.canShare&&navigator.canShare({files:[archivo]})){
+    try{await navigator.share({files:[archivo]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(archivo);a.download='destino.gpx';a.click();
+  $('msg').textContent='Descargado. Abrilo desde Archivos y compartilo con Zepp.';
+};
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>$('estado').textContent='⚠ Sin modo offline');
+  navigator.serviceWorker.ready.then(()=>$('estado').textContent='✔ Lista para usar sin conexión');
+}else $('estado').textContent='⚠ Sin modo offline';
+</script></body></html>
