@@ -31,10 +31,13 @@ function num(id,max){
   return -Math.abs(n); // Argentina: siempre Sur y Oeste
 }
 function gpx(lat,lon,nombre){
+  const la=lat.toFixed(6), lo=lon.toFixed(6), ini=(lat-0.00009).toFixed(6);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="IrAXY" xmlns="http://www.topografix.com/GPX/1/1">
+<wpt lat="${la}" lon="${lo}"><name>${nombre}</name></wpt>
 <trk><name>${nombre}</name><trkseg>
-<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"></trkpt>
+<trkpt lat="${ini}" lon="${lo}"></trkpt>
+<trkpt lat="${la}" lon="${lo}"></trkpt>
 </trkseg></trk>
 </gpx>
 `;
