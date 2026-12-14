@@ -18,10 +18,11 @@ button{background:#f60;border:0;color:#000;font-weight:bold;margin-top:20px}
 <input id="nombre" placeholder="destino" maxlength="40">
 <button id="gps" type="button">Usar mi ubicación como destino</button>
 <button id="crear">Crear GPX</button>
+<pre id="vista" hidden style="background:#222;border:1px solid #555;border-radius:8px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-all"></pre>
 <button id="enviar" hidden>Compartir (elegir Zepp)</button>
 <div id="msg"></div>
 <div id="estado">Preparando modo sin conexión…</div>
-<div id="version" style="margin-top:12px;color:#888;font-size:14px">Versión 9</div>
+<div id="version" style="margin-top:12px;color:#888;font-size:14px">Versión 10</div>
 <script>
 const $=id=>document.getElementById(id), ids=['lat2','lon2'];
 let archivo;
@@ -46,11 +47,11 @@ function gpx(lat,lon,nombre){
 // el teclado y los datos se recuerdan entre usos
 ids.forEach(id=>{
   try{$(id).value=localStorage.getItem(id)||''}catch(e){}
-  $(id).oninput=()=>{archivo=null;$('enviar').hidden=true;$('msg').textContent='';try{localStorage.setItem(id,$(id).value)}catch(e){}};
+  $(id).oninput=()=>{archivo=null;$('enviar').hidden=$('vista').hidden=true;$('msg').textContent='';try{localStorage.setItem(id,$(id).value)}catch(e){}};
 });
 $('gps').onclick=()=>{
   if(!navigator.geolocation){$('msg').textContent='Este navegador no permite usar el GPS';return}
-  const limpiar=t=>{archivo=null;$('enviar').hidden=true;$('msg').textContent=t};
+  const limpiar=t=>{archivo=null;$('enviar').hidden=$('vista').hidden=true;$('msg').textContent=t};
   limpiar('Buscando GPS… (sin internet puede tardar)');
   $('gps').disabled=$('crear').disabled=true;
   navigator.geolocation.getCurrentPosition(p=>{
@@ -66,14 +67,16 @@ $('gps').onclick=()=>{
   },{enableHighAccuracy:true,timeout:120000,maximumAge:0});
 };
 const limpioNombre=()=>$('nombre').value.replace(/\.gpx\s*$/i,'').replace(/[^\p{L}\p{M}\p{N} _-]/gu,'').trim()||'destino';
-$('nombre').oninput=()=>{archivo=null;$('enviar').hidden=true;$('msg').textContent=''};
+$('nombre').oninput=()=>{archivo=null;$('enviar').hidden=$('vista').hidden=true;$('msg').textContent=''};
 $('crear').onclick=()=>{
   try{
     const nombre=limpioNombre();
-    archivo=new File([gpx(num('lat2',90),num('lon2',180),nombre)],nombre+'.gpx',{type:'application/gpx+xml'});
+    const texto=gpx(num('lat2',90),num('lon2',180),nombre);
+    archivo=new File([texto],nombre+'.gpx',{type:'application/gpx+xml'});
     $('msg').textContent='GPX listo: '+nombre+'.gpx';
-    $('enviar').hidden=false;
-  }catch(e){$('enviar').hidden=true;$('msg').textContent=e.message}
+    $('vista').textContent=texto;
+    $('enviar').hidden=$('vista').hidden=false;
+  }catch(e){$('enviar').hidden=$('vista').hidden=true;$('msg').textContent=e.message}
 };
 $('enviar').onclick=async()=>{
   if(navigator.canShare&&navigator.canShare({files:[archivo]})){
